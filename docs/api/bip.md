@@ -128,8 +128,11 @@ type UDPConfig struct {
 	// both receive the broadcasts to that address, while a unicast reaches
 	// only the socket bound to its address or to every address. Two sockets
 	// on the same address and port should not both set it: which of them a
-	// unicast reaches is then the system's choice. Unix only; elsewhere
-	// ListenUDP refuses it.
+	// unicast reaches is then the system's choice, so on Linux any other
+	// local process that sets it can take the unicasts of the port. macOS
+	// asks the option of the later socket only. A socket
+	// bound to a subnet's broadcast address does not receive the limited
+	// broadcast 255.255.255.255. Unix only; elsewhere ListenUDP refuses it.
 	ReuseAddr bool
 }
 ```

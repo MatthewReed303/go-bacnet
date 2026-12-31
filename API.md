@@ -114,7 +114,8 @@ defer c.Close()
   say otherwise. `WithReuseAddr` binds it with SO_REUSEADDR (Unix), so that
   it shares the port with other sockets that set it on other addresses of the
   host, such as a socket on a broadcast address; two that set it on the same
-  address and port share the unicasts as the system chooses.
+  address and port share the unicasts as the system chooses
+  ([SECURITY.md](SECURITY.md#sharing-the-port)).
 - `New` performs I/O: it validates the options (`ErrInvalidConfig`), opens
   the socket and starts the receive loop and, with `WithForeignDevice`, the
   registration loop. It does not wait for the registration; see
@@ -385,11 +386,11 @@ identify a device known only by address. Not every stack implements it.
 
 No application code runs on the client's receive loop: it queues each
 callback without waiting and reads on. Without a dispatcher the
-`WithEventNotificationHandler`, `WithWhoAmIHandler` and `WithUnsubscribedCOVHandler` calls share one
-queue of 256, delivered one at a time in arrival order; a call that does not
-fit, or that arrives once the client is closed, is dropped, counted
-(`Client.ObservationsDropped`) and reported (`queue_drop`), and the next
-delivery's `LostBefore` says how many were dropped just before it.
+`WithEventNotificationHandler`, `WithWhoAmIHandler` and
+`WithUnsubscribedCOVHandler` calls share one queue of 256, delivered one at
+a time in arrival order; a call that does not fit, or that arrives once the
+client is closed, is dropped, counted (`Client.ObservationsDropped`) and
+reported (`queue_drop`), and the next delivery's `LostBefore` says how many were dropped just before it.
 `WithEventDispatcher` adds a bounded worker queue (`Workers`, `BufferSize`,
 `Overflow` DropNewest/DropOldest) with panic recovery; Confirmed notifications
 are still SimpleACK'd before enqueue. `OpenEventStream` remains an independent
@@ -521,10 +522,11 @@ An unsubscribed COV notification (an UnconfirmedCOVNotification with
 came on; without a handler it is ignored, as no subscription has process
 identifier 0. A device's restart notification is one (Clause 19.3: the Device
 object monitored, Time Remaining 0, and System_Status, Time_Of_Device_Restart
-and Last_Restart_Reason): `UnsubscribedCOVDelivery.Restart()` reports it. It
-is sent to the recipients of the device's Restart_Notification_Recipients,
-by default a broadcast on the local network (Clause 12.11.42), which reaches
-a client bound to the network's BACnet port. The handler runs as the
+and Last_Restart_Reason): `UnsubscribedCOVDelivery.Restart()` reports it, and
+is false for any other set of a Device's properties, which Clause 13.1.1
+allows too. It is sent to the recipients of the device's
+Restart_Notification_Recipients, by default a broadcast on the local
+network (Clause 12.11.42), which reaches a client bound to the network's BACnet port. The handler runs as the
 Who-Am-I handler does, below.
 
 A Who-Am-I (an unconfirmed request from a device that has no identity yet)

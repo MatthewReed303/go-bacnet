@@ -3,6 +3,8 @@
 package client
 
 import (
+	"slices"
+
 	"github.com/otfabric/go-bacnet"
 	"github.com/otfabric/go-bacnet/bip"
 	"github.com/otfabric/go-bacnet/service"
@@ -31,9 +33,23 @@ type UnsubscribedCOVDelivery struct {
 }
 
 // Restart reports whether the notification is a device restart notification
-// (Clause 19.3): the Device object monitored, process identifier 0.
+// as Clause 19.3 defines it: the initiating device's own Device object
+// monitored, Time Remaining 0, and System_Status, Time_Of_Device_Restart and
+// Last_Restart_Reason among the values. Any object, a Device object too, may
+// send other properties without a subscription (Clause 13.1.1): those are no
+// restart.
+//
+// A device sends it once its restart is complete. The notification is not
+// authenticated: any node on the network can send one.
 func (d UnsubscribedCOVDelivery) Restart() bool {
-	return d.Notification.MonitoredObject.Type == bacnet.ObjectTypeDevice
+	n := d.Notification
+	if n.MonitoredObject.Type != bacnet.ObjectTypeDevice || n.MonitoredObject != n.InitiatingDevice || n.TimeRemaining != 0 {
+		return false
+	}
+	has := func(p bacnet.PropertyIdentifier) bool {
+		return slices.ContainsFunc(n.Values, func(v service.PropertyValue) bool { return v.Property.Identifier == p })
+	}
+	return has(bacnet.PropertySystemStatus) && has(bacnet.PropertyTimeOfDeviceRestart) && has(bacnet.PropertyLastRestartReason)
 }
 
 // Target addresses the sender over the path its notification came on, as
@@ -55,7 +71,8 @@ type UnsubscribedCOVHandler func(UnsubscribedCOVDelivery)
 // WithUnsubscribedCOVHandler registers a handler for unsubscribed COV
 // notifications (Clause 13.1.1), a device's restart notification among them
 // (Clause 19.3). Nil disables the handler; without one they are ignored, as
-// no subscription has process identifier 0.
+// no subscription has process identifier 0. An unsubscribed
+// UnconfirmedCOVNotificationMultiple (Clause 13.1.2) is not delivered.
 func WithUnsubscribedCOVHandler(h UnsubscribedCOVHandler) Option {
 	return func(c *config) { c.unsubscribedCOVHandler = h }
 }
