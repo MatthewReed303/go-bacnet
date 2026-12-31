@@ -4,12 +4,10 @@ package bip
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net"
 	"net/netip"
 	"sync"
-	"syscall"
 	"time"
 )
 
@@ -115,16 +113,11 @@ func listenUDP(cfg UDPConfig) (*udpTransport, error) {
 	}
 	var conn *net.UDPConn
 	if cfg.ReuseAddr {
-		if !reuseAddrSupported {
-			return nil, fmt.Errorf("bip: ReuseAddr: %w", errors.ErrUnsupported)
-		}
-		lc := net.ListenConfig{Control: func(_, _ string, c syscall.RawConn) error { return reuseAddr(c) }}
-		pc, err := lc.ListenPacket(context.Background(), "udp4", addr.String())
-		if err != nil {
-			return nil, err
-		}
-		conn = pc.(*net.UDPConn)
-	} else if conn, err = net.ListenUDP("udp4", addr); err != nil {
+		conn, err = listenReuseAddr(addr)
+	} else {
+		conn, err = net.ListenUDP("udp4", addr)
+	}
+	if err != nil {
 		return nil, err
 	}
 	laddr := conn.LocalAddr().(*net.UDPAddr)
